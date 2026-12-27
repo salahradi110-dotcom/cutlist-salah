@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مقطّع الخشب</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f6b57">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="تطبيق cutlist optimizer بالعربية: يحسب قطع الخزانة والرفوف والميز والأدراج من القياسات ويوزعها على ألواح الخشب مع نسبة الهدر وشريط الحافة والكلفة.">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap');
+:root{--bg:#eef1ee;--card:#fff;--ink:#17231f;--line:#c5cec8;--acc:#0f6b57;--wood:#e4c48f;--cut:#5a3d18;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111a17;--card:#1b2723;--ink:#e8efeb;--line:#3a4a43;--acc:#4cc2a4;--wood:#a98550;--cut:#160e04;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#111a17;--card:#1b2723;--ink:#e8efeb;--line:#3a4a43;--acc:#4cc2a4;--wood:#a98550;--cut:#160e04;color-scheme:dark}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px 'IBM Plex Sans Arabic',system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:16px}
+h1{font-size:26px;margin:4px 0 12px;border-bottom:6px solid var(--wood)}h2{font-size:18px;margin:22px 0 8px}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+label{display:block;font-size:13px}
+input,select{width:100%;padding:9px 6px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px}
+button{font:inherit;font-weight:700;padding:10px;border:1px solid var(--acc);border-radius:6px;background:var(--acc);color:var(--card);width:100%;margin-top:10px}
+button.s{background:var(--card);color:var(--acc)}
+.r{display:grid;grid-template-columns:2.2fr 1fr 1fr .8fr 34px;gap:4px;margin-bottom:4px}
+.r button{margin:0;padding:0}
+svg{width:100%;height:auto;background:var(--card);border:2px solid var(--ink);margin-bottom:6px;direction:ltr}
+#sum{font-weight:700;line-height:1.9}
+details{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px;margin-bottom:6px}summary{font-weight:700;cursor:pointer}
+textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px}
+@media print{form,#list,button,details{display:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>مقطّع الخشب</h1>
+<form id="f" onsubmit="return false">
+<label>نوع القطعة<select id="type"><option value="cab">خزانة بأبواب</option><option value="shelf">مكتبة رفوف</option><option value="draw">وحدة أدراج</option><option value="desk">ميز</option><option value="free">إدخال يدوي</option></select></label>
+<div class="g">
+<label>العرض (سم)<input id="W" type="number" step="0.1" value="80"></label>
+<label>الارتفاع (سم)<input id="H" type="number" step="0.1" value="180"></label>
+<label>العمق (سم)<input id="D" type="number" step="0.1" value="45"></label>
+<label>سمك الخشب (ملم)<input id="t" type="number" value="18"></label>
+<label id="nl">عدد الرفوف<input id="n" type="number" min="0" max="20" value="4"></label>
+<label id="kl">عدد الأبواب<input id="k" type="number" min="1" max="6" value="2"></label>
+<label>طول اللوح (سم)<input id="SL" type="number" value="244"></label>
+<label>عرض اللوح (سم)<input id="SW" type="number" value="122"></label>
+<label>سمك المنشار (ملم)<input id="kerf" type="number" step="0.1" value="3"></label>
+<label>سعر اللوح (د.ع)<input id="price" type="number" value="0"></label>
+<label>سعر لوح الظهر<input id="bprice" type="number" value="0"></label>
+<label>العروق<select id="grain"><option value="0">لا تهم</option><option value="1">مع طول اللوح</option></select></label>
+</div>
+<button id="gen">احسب القطع</button>
+</form>
+<div id="list">
+<h2>القطع (سم)</h2>
+<p>عدّل أي قياس أو أضف قطعة، والتوزيع يتحدث مباشرة. «الطول» هو اتجاه العروق.</p>
+<div class="r"><b>القطعة</b><b>الطول</b><b>العرض</b><b>العدد</b><span></span></div>
+<div id="rows"></div>
+<button class="s" id="add">أضف قطعة</button>
+</div>
+<h2>أدوات مساعدة</h2>
+<details><summary>بقايا خشب عندك (تُستعمل أولاً)</summary><p>سطر لكل قطعة: الطول×العرض بالسنتيمتر، مثل 100×60</p><textarea id="off" rows="3" aria-label="البقايا"></textarea></details>
+<details><summary>محوّل الوحدات</summary><div class="g"><label>القيمة<input id="cv" type="number" step="any"></label><label>الوحدة<select id="cu"><option value="2.54">إنج</option><option value="0.1">ملم</option><option value="100">متر</option><option value="30.48">قدم</option></select></label><label>بالسنتيمتر<input id="cr" readonly></label></div></details>
+<details><summary>توزيع الرفوف ومفصلات الباب</summary><div class="g"><label>الارتفاع الداخلي<input id="ih" type="number" value="176.4"></label><label>عدد الرفوف<input id="is" type="number" value="4"></label><label>ارتفاع الباب<input id="dh" type="number" value="179.7"></label></div><p id="calc"></p></details>
+<details><summary>مشاريعي ونسخ القائمة</summary><label>اسم المشروع<input id="pn"></label><button type="button" id="psave">احفظ المشروع</button><label>المشاريع المحفوظة<select id="pl"></select></label><button type="button" class="s" id="copy">انسخ قائمة القطع</button><textarea id="ct" rows="4" hidden readonly aria-label="قائمة القطع"></textarea><p id="msg" aria-live="polite"></p></details>
+<h2>التوزيع على الألواح</h2>
+<div id="sum" aria-live="polite"></div>
+<div id="out"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),v=id=>Math.max(0,parseFloat($(id).value)||0),r1=x=>Math.round(x*10)/10;
+const ids=['type','W','H','D','t','n','k','SL','SW','kerf','price','bprice','grain'];
+let parts=[];
+// p: name, length, width, qty, back(thin sheet), edge cm per piece
+const P=(name,l,w,q,back,e)=>({name,l:r1(l),w:r1(w),q,back:!!back,e:e||0});
+function gen(){
+ const W=v('W'),H=v('H'),D=v('D'),t=v('t')/10,n=Math.floor(v('n')),k=Math.max(1,Math.floor(v('k'))),ty=$('type').value,i=W-2*t;
+ let p=[];
+ if(ty=='free'){p=[P('قطعة',60,40,1)]}
+ else if(ty=='desk'){
+  p=[P('سطح الميز',W,D,1,0,2*(W+D)),P('رِجل جانبية',H-t,D-5,2,0,H),P('عارضة خلفية',i-10,35,1,0,i-10)];
+ }else{
+  p=[P('جانب',H,D,2,0,H),P('سقف وقاعدة',i,D,2,0,i),P('ظهر (رقيق)',H,W,1,1)];
+  if(ty=='draw'){
+   const m=Math.max(1,n),h=(H-2*t)/m,bw=i-2.6,bh=h-4;
+   p.push(P('وجه درج',W-.3,H/m-.3,m,0,2*(W+H/m)),P('جانب صندوق الدرج',D-5,bh,2*m),P('أمام وخلف الصندوق',bw-2*t,bh,2*m),P('قاعدة الدرج (رقيق)',bw,D-5,m,1));
+  }else{
+   if(n)p.push(P('رف',i-.2,D-2,n,0,i));
+   if(ty=='cab')p.push(P('باب',H-.3,W/k-.3,k,0,2*(H+W/k)));
+  }
+ }
+ parts=p;rows();run();
+}
+function rows(){
+ $('rows').innerHTML='';
+ parts.forEach((p,x)=>{
+  const d=document.createElement('div');d.className='r';
+  d.innerHTML='<input aria-label="القطعة"><input type="number" step="0.1" aria-label="الطول"><input type="number" step="0.1" aria-label="العرض"><input type="number" aria-label="العدد"><button class="s" type="button" aria-label="حذف">×</button>';
+  const a=d.querySelectorAll('input');
+  ['name','l','w','q'].forEach((key,j)=>{a[j].value=p[key];a[j].oninput=()=>{p[key]=j?parseFloat(a[j].value)||0:a[j].value;run()}});
+  d.querySelector('button').onclick=()=>{parts.splice(x,1);rows();run()};
+  $('rows').append(d);
+ });
+}
+// guillotine packing; try several orders and split rules, keep the best
+function pack(items,L,W,K,rot,off){
+ let best;
+ const orders=[(a,b)=>b.l*b.w-a.l*a.w,(a,b)=>Math.max(b.l,b.w)-Math.max(a.l,a.w),(a,b)=>b.w-a.w||b.l-a.l,(a,b)=>b.l-a.l||b.w-a.w];
+ for(const o of orders)for(const split of[0,1]){
+  const sheets=off.map(([l,w])=>({l,w,old:1,free:[{x:0,y:0,l:l+K,w:w+K}],put:[]}));
+  for(const it of[...items].sort(o)){
+   let pick;
+   const find=(s,si)=>s.free.forEach((f,fi)=>{for(const r of rot?[0,1]:[0]){const a=r?it.w:it.l,b=r?it.l:it.w;
+    if(a+K<=f.l+1e-6&&b+K<=f.w+1e-6){const sc=Math.min(f.l-a,f.w-b);if(!pick||sc<pick.sc)pick={s,si,fi,a,b,sc}}}});
+   sheets.forEach(find);
+   if(!pick){const s={l:L,w:W,free:[{x:0,y:0,l:L+K,w:W+K}],put:[]};sheets.push(s);find(s,sheets.length-1)}
+   const{s,fi,a,b}=pick,f=s.free.splice(fi,1)[0],A=a+K,B=b+K;
+   s.put.push({x:f.x,y:f.y,a,b,n:it.n});
+   const h=split?f.l-A>f.w-B:f.l-A<=f.w-B;
+   const R={x:f.x+A,y:f.y,l:f.l-A,w:h?f.w:B},T={x:f.x,y:f.y+B,l:h?A:f.l,w:f.w-B};
+   for(const q of[R,T])if(q.l>0&&q.w>0)s.free.push(q);
+  }
+  const used=s=>s.put.reduce((m,p)=>m+p.a*p.b,0);
+  const fresh=sheets.filter(s=>!s.old),score=fresh.length*1e9+(fresh.length?Math.min(...fresh.map(used)):0);
+  if(!best||score<best.score)best={sheets:sheets.filter(s=>s.put.length),score};
+ }
+ return best.sheets;
+}
+function run(){
+ const L=v('SL'),W=v('SW'),K=v('kerf')/10,rot=$('grain').value=='0';
+ let out='',bad=[],sum=[],cost=0,edge=0;
+ const off=$('off').value.split('\n').map(s=>s.split(/[×xX*]/).map(Number)).filter(a=>a.length==2&&a[0]>0&&a[1]>0),left=[];
+ for(const back of[false,true]){
+  const items=[];
+  parts.forEach((p,x)=>{
+   if(p.back!=back)return;
+   const q=Math.min(200,Math.floor(p.q));if(q<1)return;
+   const fits=p.l>0&&p.w>0&&[[L,W],...(back?[]:off)].some(([a,b])=>(p.l<=a&&p.w<=b)||(rot&&p.w<=a&&p.l<=b));
+   if(!fits){bad.push(x+1+'. '+p.name);return}
+   edge+=p.e*q;
+   for(let j=0;j<q;j++)items.push({l:p.l,w:p.w,n:x+1});
+  });
+  if(!items.length)continue;
+  const sh=pack(items,L,W,K,rot,back?[]:off),area=items.reduce((m,i)=>m+i.l*i.w,0),total=sh.reduce((m,s)=>m+s.l*s.w,0),fresh=sh.filter(s=>!s.old).length,kind=back?'ألواح الظهر الرقيقة':'ألواح الخشب';
+  cost+=fresh*v(back?'bprice':'price');
+  sh.forEach(s=>s.free.forEach(f=>{const a=Math.min(f.l,s.l-f.x),b=Math.min(f.w,s.w-f.y);if(a>=20&&b>=20)left.push(r1(a)+'×'+r1(b)+(back?' (رقيق)':''))}));
+  sum.push(kind+' الجديدة: '+fresh+(sh.length>fresh?'، بقايا مستعملة: '+(sh.length-fresh):'')+'، الهدر '+Math.round(100-100*area/total)+'%');
+  sh.forEach((s,i)=>{
+   out+='<p>'+kind+'، لوح '+(i+1)+(s.old?' (من البقايا)':'')+'</p><svg viewBox="0 0 '+s.l+' '+s.w+'">'+s.put.map(p=>{
+    const fs=Math.max(3,Math.min(7,p.b/3,p.a/8));
+    return'<rect x="'+p.x+'" y="'+p.y+'" width="'+p.a+'" height="'+p.b+'" fill="var(--wood)" stroke="var(--cut)" stroke-width=".7"/><text x="'+(p.x+p.a/2)+'" y="'+(p.y+p.b/2)+'" font-size="'+fs+'" text-anchor="middle" dominant-baseline="middle" fill="var(--cut)">'+p.n+') '+r1(p.a)+'×'+r1(p.b)+'</text>'}).join('')+'</svg>';
+  });
+ }
+ if(edge)sum.push('شريط الحافة التقريبي: '+(edge/100*1.1).toFixed(1)+' م (مع 10% زيادة)');
+ if(cost)sum.push('كلفة الألواح: '+cost.toLocaleString('en-US')+' د.ع');
+ if(left.length)sum.push('بقايا صالحة للاستعمال: '+left.join('، '));
+ if(bad.length)sum.push('قطع لا تدخل في اللوح أو قياسها غير صحيح، راجعها: '+bad.map(s=>s.replace(/</g,'&lt;')).join('، '));
+ $('sum').innerHTML=sum.join('<br>')||'أضف قطعة أو اضغط «احسب القطع».';
+ $('out').innerHTML=out;
+ save();
+}
+function save(){try{localStorage.setItem('cut',JSON.stringify({f:ids.map(i=>$(i).value),parts}))}catch(e){}}
+function labels(){
+ const t=$('type').value;
+ $('nl').style.display=t=='desk'||t=='free'?'none':'';
+ $('kl').style.display=t=='cab'?'':'none';
+ $('nl').firstChild.textContent=t=='draw'?'عدد الأدراج':'عدد الرفوف';
+}
+$('off').oninput=run;
+const conv=()=>$('cr').value=$('cv').value?r1($('cv').value*$('cu').value):'';
+$('cv').oninput=$('cu').onchange=conv;
+function calc(){
+ const h=v('ih'),n=Math.floor(v('is')),d=v('dh'),t=v('t')/10,gap=(h-n*t)/(n+1);
+ const hinges=d<=0?0:d<=90?2:d<=160?3:d<=200?4:5;
+ $('calc').textContent=(gap>0?'المسافة الصافية بين الرفوف: '+r1(gap)+' سم. ':'')+(hinges?'المفصلات المقترحة: '+hinges+'، على بعد (سم) من أسفل الباب: '+Array.from({length:hinges},(_,i)=>r1(10+i*(d-20)/(hinges-1))).join('، '):'');
+}
+['ih','is','dh'].forEach(i=>$(i).oninput=calc);calc();
+let projects={};try{projects=JSON.parse(localStorage.getItem('cutp'))||{}}catch(e){}
+function list(){const s=$('pl');s.length=0;s.add(new Option('اختر مشروعاً',''));Object.keys(projects).forEach(n=>s.add(new Option(n,n)))}
+$('psave').onclick=()=>{const n=$('pn').value.trim();if(!n){$('msg').textContent='اكتب اسم المشروع أولاً.';return}
+ projects[n]={f:ids.map(i=>$(i).value),parts,off:$('off').value};
+ try{localStorage.setItem('cutp',JSON.stringify(projects));$('msg').textContent='حُفظ المشروع على هذا الجهاز.'}catch(e){$('msg').textContent='تعذر الحفظ على هذا المتصفح.'}list()};
+$('pl').onchange=()=>{const p=projects[$('pl').value];if(!p)return;const c=JSON.parse(JSON.stringify(p));ids.forEach((i,j)=>$(i).value=c.f[j]);$('off').value=c.off;parts=c.parts;$('pn').value=$('pl').value;labels();rows();run()};
+$('copy').onclick=()=>{const t=parts.map((p,i)=>(i+1)+') '+p.name+': '+p.l+'×'+p.w+' ('+p.q+')').join('\n');
+ const fail=()=>{const a=$('ct');a.hidden=false;a.value=t;a.select();$('msg').textContent='انسخ النص المحدد.'};
+ try{navigator.clipboard.writeText(t).then(()=>$('msg').textContent='نُسخت القائمة.',fail)}catch(e){fail()}};
+list();
+$('type').onchange=()=>{labels();gen()};
+$('gen').onclick=gen;
+$('add').onclick=()=>{parts.push(P('قطعة',50,30,1));rows();run()};
+['SL','SW','kerf','price','bprice','grain'].forEach(i=>$(i).oninput=run);
+let s;try{s=JSON.parse(localStorage.getItem('cut'))}catch(e){}
+if(s&&s.parts){ids.forEach((i,j)=>$(i).value=s.f[j]);parts=s.parts;labels();rows();run()}else{labels();gen()}
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body>
+</html>
